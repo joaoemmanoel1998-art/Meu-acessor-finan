@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<title>Meu Assessor Financeiro</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f1f5f9;color:#0f172a}
+header{background:#0f172a;color:white;padding:22px 18px 18px;position:sticky;top:0;z-index:3}
+h1{font-size:21px;margin:0 0 4px}.sub{opacity:.75;font-size:13px}
+main{max-width:720px;margin:auto;padding:14px 14px 100px}.card{background:white;border-radius:18px;padding:18px;margin:12px 0;box-shadow:0 3px 14px #0f172a12}
+.balance{font-size:34px;font-weight:800;margin-top:6px}.green{color:#059669}.red{color:#dc2626}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mini{padding:14px;border-radius:14px;background:#f8fafc}.mini b{display:block;font-size:18px;margin-top:5px}
+.chat{min-height:300px;max-height:430px;overflow:auto}.msg{padding:11px 13px;border-radius:15px;margin:9px 0;max-width:88%;white-space:pre-wrap}.user{background:#dbeafe;margin-left:auto}.bot{background:#f1f5f9}
+form{display:flex;gap:8px;margin-top:10px}input{flex:1;padding:14px;border:1px solid #cbd5e1;border-radius:14px;font-size:16px}button{border:0;border-radius:14px;padding:12px 16px;font-weight:700;background:#2563eb;color:#fff;cursor:pointer}
+.secondary{background:#e2e8f0;color:#0f172a}.danger{background:#fee2e2;color:#991b1b}.tx{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e2e8f0}.tx:last-child{border-bottom:0}
+.small{font-size:12px;color:#64748b}.empty{text-align:center;color:#64748b;padding:20px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.hidden{display:none}
+</style>
+</head>
+<body>
+<header><h1>💰 Meu Assessor Financeiro</h1><div class="sub">Fale normalmente. Eu registro seus gastos e receitas.</div></header>
+<main>
+<section class="card">
+  <div class="small">SALDO DISPONÍVEL</div>
+  <div id="balance" class="balance">R$ 0,00</div>
+  <div class="grid" style="margin-top:14px">
+    <div class="mini"><span class="small">Receitas</span><b id="income" class="green">R$ 0,00</b></div>
+    <div class="mini"><span class="small">Despesas</span><b id="expense" class="red">R$ 0,00</b></div>
+  </div>
+</section>
+
+<section class="card">
+  <h3>🤖 Conversa com o assessor</h3>
+  <div id="chat" class="chat"></div>
+  <form id="form"><input id="text" autocomplete="off" placeholder='Ex.: "Gastei 50 no mercado"'><button>Enviar</button></form>
+  <div class="row" style="margin-top:9px">
+    <button class="secondary" onclick="quick('Quanto tenho disponível?')">Saldo</button>
+    <button class="secondary" onclick="quick('Quanto gastei esse mês?')">Resumo</button>
+    <button class="secondary" onclick="quick('Meus maiores gastos')">Maiores gastos</button>
+  </div>
+</section>
+
+<section class="card">
+  <div class="row" style="justify-content:space-between"><h3 style="margin:0">📋 Últimas movimentações</h3><button class="danger" onclick="clearData()">Apagar tudo</button></div>
+  <div id="transactions"></div>
+</section>
+
+<section class="card">
+  <h3>⚙️ Configuração inicial</h3>
+  <p class="small">Se você já tem dinheiro disponível antes de começar a registrar, diga no chat: “Tenho R$ 1000 disponíveis”.</p>
+</section>
+</main>
+<script>
+const KEY='assessor-financeiro-v1';
+let data=JSON.parse(localStorage.getItem(KEY)||'{"opening":0,"transactions":[]}');
+
+const money=v=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v);
+function save(){localStorage.setItem(KEY,JSON.stringify(data)); render()}
+function totals(){let inc=data.opening, exp=0; for(const t of data.transactions){if(t.type==='income')inc+=t.amount;else exp+=t.amount}return {inc,exp,balance:inc-exp}}
+function render(){
+ const t=totals(); balance.textContent=money(t.balance); income.textContent=money(t.inc); expense.textContent=money(t.exp);
+ transactions.innerHTML=data.transactions.length?data.transactions.slice().reverse().slice(0,30).map(x=>`<div class="tx"><div><b>${esc(x.description)}</b><div class="small">${esc(x.category)} · ${x.date}</div></div><b class="${x.type==='income'?'green':'red'}">${x.type==='income'?'+':'-'} ${money(x.amount)}</b></div>`).join(''):'<div class="empty">Nenhuma movimentação ainda.</div>';
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function addMsg(text,who){let d=document.createElement('div');d.className='msg '+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
+function quick(s){text.value=s;form.requestSubmit()}
+function parseBR(n){return Number(String(n).replace(/\./g,'').replace(',','.'))}
+function categoryFor(s){
+ s=s.toLowerCase();
+ if(/mercado|supermercado|compras de comida/.test(s))return 'Mercado';
+ if(/gasolina|combustível|combustivel|posto/.test(s))return 'Combustível';
+ if(/almoço|almoco|jantar|lanche|comida|restaurante/.test(s))return 'Alimentação';
+ if(/aluguel|moradia/.test(s))return 'Moradia';
+ if(/luz|energia/.test(s))return 'Energia';
+ if(/água|agua/.test(s))return 'Água';
+ if(/internet/.test(s))return 'Internet';
+ if(/salário|salario/.test(s))return 'Salário';
+ if(/farmácia|farmacia|remédio|remedio/.test(s))return 'Saúde';
+ if(/uber|ônibus|onibus|transporte/.test(s))return 'Transporte';
+ if(/lazer|cinema|jogo/.test(s))return 'Lazer';
+ return 'Outros';
+}
+function today(){return new Date().toLocaleDateString('pt-BR')}
+function monthTotal(){
+ const m=new Date().toLocaleDateString('pt-BR',{month:'2-digit',year:'numeric'});
+ return data.transactions.filter(t=>t.date.slice(3)===m&&t.type==='expense').reduce((a,b)=>a+b.amount,0)
+}
+function process(s){
+ const q=s.toLowerCase().trim(), t=totals();
+ if(/^(quanto|qual).*dispon|saldo|quanto tenho/.test(q))return `Seu saldo disponível é ${money(t.balance)}.`;
+ if(/quanto gastei|gastos.*m[eê]s|despesas.*m[eê]s/.test(q))return `Você gastou ${money(monthTotal())} neste mês.`;
+ if(/maiores gastos|maior despesa/.test(q)){
+   const a=data.transactions.filter(x=>x.type==='expense').sort((x,y)=>y.amount-x.amount).slice(0,5);
+   return a.length?'Seus maiores gastos:\n'+a.map((x,i)=>`${i+1}. ${x.description} — ${money(x.amount)}`).join('\n'):'Ainda não há gastos registrados.';
+ }
+ const opening=s.match(/(?:tenho|possuo|dispon[ií]vel|saldo).*?r?\$?\s*([\d.]+(?:,\d{1,2})?)/i);
+ if(opening && /(tenho|possuo|dispon[ií]vel|saldo)/i.test(s)){
+   data.opening=parseBR(opening[1]); save(); return `Perfeito. Saldo inicial definido como ${money(data.opening)}.`;
+ }
+ const rec=s.match(/(?:recebi|ganhei|entrou|sal[aá]rio).*?r?\$?\s*([\d.]+(?:,\d{1,2})?)/i);
+ const gast=s.match(/(?:gastei|paguei|comprei|custou|paguei).*?r?\$?\s*([\d.]+(?:,\d{1,2})?)/i);
+ if(rec){
+   const amount=parseBR(rec[1]), tx={type:'income',amount,category:categoryFor(s),description:s,date:today()};
+   data.transactions.push(tx);save();return `✅ Receita de ${money(amount)} registrada.\nCategoria: ${tx.category}\nSaldo: ${money(totals().balance)}`;
+ }
+ if(gast){
+   const amount=parseBR(gast[1]), tx={type:'expense',amount,category:categoryFor(s),description:s,date:today()};
+   data.transactions.push(tx);save();return `✅ Despesa de ${money(amount)} registrada.\nCategoria: ${tx.category}\nSaldo: ${money(totals().balance)}`;
+ }
+ if(/ajuda|o que posso|como funciona/.test(q))return 'Você pode dizer, por exemplo:\n• “Gastei 50 no mercado”\n• “Recebi 3000 de salário”\n• “Tenho 1000 disponíveis”\n• “Quanto gastei esse mês?”\n• “Quanto tenho disponível?”';
+ return 'Entendi parcialmente. Tente informar o valor e o que aconteceu, por exemplo: “Gastei R$ 80 de gasolina”.';
+}
+form.addEventListener('submit',e=>{e.preventDefault();let s=text.value.trim();if(!s)return;addMsg(s,'user');text.value='';setTimeout(()=>addMsg(process(s),'bot'),120)});
+function clearData(){if(confirm('Apagar todas as movimentações e o saldo inicial?')){data={opening:0,transactions:[]};save();chat.innerHTML='';addMsg('Tudo limpo. Vamos começar do zero.','bot')}}
+render();addMsg('Olá! 👋 Eu sou seu assessor financeiro. Me diga quanto você gastou, recebeu ou tem disponível.','bot');
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
